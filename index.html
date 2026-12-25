@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cahier de crédit v3 (maquette)</title>
+<style>
+  :root { --accent: #1a7f37; }
+  body { font-family: system-ui, sans-serif; background: #f5f5f0; margin: 0; padding: 16px; color: #222; }
+  .card { background: #fff; border-radius: 10px; padding: 16px; margin-bottom: 16px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+  h1 { font-size: 22px; margin: 0 0 12px; color: var(--accent); }
+  h2 { font-size: 17px; margin: 0 0 10px; }
+  input { width: 100%; box-sizing: border-box; padding: 10px; margin-bottom: 8px; border: 1px solid #ccc; border-radius: 6px; font-size: 16px; }
+  input[type=color] { width: 60px; height: 40px; padding: 2px; }
+  button { padding: 10px 14px; border: none; border-radius: 6px; background: var(--accent); color: #fff; font-size: 15px; cursor: pointer; margin-top: 4px; }
+  button.secondary { background: #666; }
+  button.whatsapp { background: #25d366; }
+  button.ghost { background: #eee; color: #222; }
+  .client { border-bottom: 1px solid #eee; padding: 10px 0; }
+  .client:last-child { border-bottom: none; }
+  .debt { color: #b42318; font-weight: bold; }
+  .total { font-size: 20px; font-weight: bold; color: #b42318; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 6px; }
+  .empty { color: #888; font-style: italic; }
+  .badge { display: inline-block; background: #fff3cd; color: #7a5d00; padding: 4px 8px; border-radius: 6px; font-size: 13px; margin-bottom: 10px; }
+  .prix { font-size: 26px; font-weight: bold; margin: 8px 0; }
+  .liste-premium { font-size: 14px; color: #555; padding-left: 18px; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+
+<h1 id="titre">📒 Cahier de crédit</h1>
+
+<div class="card">
+  <h2>Personnalisation</h2>
+  <input id="nom-boutique" placeholder="Nom de ta boutique (ex : Maquis Chez Tantie)" oninput="personnaliser()">
+  <div class="row">
+    <label>Couleur : <input id="couleur" type="color" value="#1a7f37" oninput="personnaliser()"></label>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Nouvelle vente à crédit</h2>
+  <input id="client" placeholder="Nom du client (ex : Awa)">
+  <input id="montant" type="number" min="0" placeholder="Montant en FCFA">
+  <input id="telephone" type="tel" placeholder="Téléphone (ex : 0707070707)">
+  <button onclick="ajouterDette()">Enregistrer</button>
+</div>
+
+<div class="card">
+  <div class="total">Total à recouvrer : <span id="total-general">0</span> FCFA</div>
+  <h2 style="margin-top:12px">Qui me doit quoi ?</h2>
+  <input id="recherche" placeholder="🔍 Rechercher un client" oninput="afficher()">
+  <div id="liste"></div>
+  <div class="row">
+    <button class="ghost" onclick="exporterTexte()">Exporter la liste (.txt)</button>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Premium (maquette)</h2>
+  <span class="badge">⚠️ Rien n'est encaissé. Cette section sert à tester l'intérêt.</span>
+  <div class="prix">2 500 FCFA / mois <span style="font-size:14px;font-weight:normal">(prix test)</span></div>
+  <p style="font-size:14px;color:#555">Ce que le Premium pourrait inclure :</p>
+  <ul class="liste-premium">
+    <li>Sauvegarde en ligne, pour ne rien perdre si le téléphone change</li>
+    <li>Historique des dettes sur plusieurs années</li>
+    <li>Synchronisation entre plusieurs téléphones de la boutique</li>
+    <li>Rappels automatiques pour les dettes qui traînent</li>
+  </ul>
+  <p style="font-size:13px;color:#777">Sauvegarde et historique longue durée ne sont pas encore disponibles : ils demandent un serveur.</p>
+  <button onclick="intentionAbonnement()">Je suis intéressé</button>
+  <p id="message-abo" class="hidden" style="font-size:14px;color:#1a7f37"></p>
+</div>
+
+<script>
+  const CLE = "cahier_credit_v1";
+  const CLE_PERSO = "cahier_credit_perso_v1";
+  let clients = JSON.parse(localStorage.getItem(CLE) || "{}");
+  let perso = JSON.parse(localStorage.getItem(CLE_PERSO) || '{"nom":"","couleur":"#1a7f37"}');
+
+  function sauver() {
+    localStorage.setItem(CLE, JSON.stringify(clients));
+  }
+
+  function sauverPerso() {
+    localStorage.setItem(CLE_PERSO, JSON.stringify(perso));
+  }
+
+  function personnaliser() {
+    perso.nom = document.getElementById("nom-boutique").value.trim();
+    perso.couleur = document.getElementById("couleur").value;
+    sauverPerso();
+    appliquerPerso();
+  }
+
+  function appliquerPerso() {
+    document.documentElement.style.setProperty("--accent", perso.couleur);
+    document.getElementById("titre").textContent = perso.nom ? "📒 " + perso.nom : "📒 Cahier de crédit";
+  }
+
+  function total(client) {
+    return client.dettes.reduce((somme, d) => somme + d.montant, 0);
+  }
+
+  function totalGeneral() {
+    return Object.values(clients).reduce((somme, c) => somme + total(c), 0);
+  }
+
+  function ajouterDette() {
+    const nom = document.getElementById("client").value.trim();
+    const montant = parseInt(document.getElementById("montant").value, 10);
+    const tel = document.getElementById("telephone").value.trim();
+
+    if (!nom || !montant || montant <= 0) {
+      alert("Mets au moins un nom et un montant valide.");
+      return;
+    }
+
+    if (!clients[nom]) {
+      clients[nom] = { telephone: tel, dettes: [] };
+    }
+    if (tel) clients[nom].telephone = tel;
+
+    clients[nom].dettes.push({
+      montant: montant,
+      date: new Date().toLocaleDateString("fr-FR")
+    });
+
+    sauver();
+    document.getElementById("client").value = "";
+    document.getElementById("montant").value = "";
+    document.getElementById("telephone").value = "";
+    afficher();
+  }
+
+  function payer(nom, index) {
+    clients[nom].dettes.splice(index, 1);
+    if (clients[nom].dettes.length === 0) {
+      delete clients[nom];
+    }
+    sauver();
+    afficher();
+  }
+
+  function rappeler(nom) {
+    const c = clients[nom];
+    const boutique = perso.nom ? ` de ${perso.nom}` : "";
+    const message = `Bonjour ${nom}, petit rappel${boutique} : vous avez une somme de ${total(c)} FCFA en attente. Merci 🙏`;
+    const tel = (c.telephone || "").replace(/\s/g, "");
+    if (!tel) {
+      alert("Pas de numéro enregistré pour ce client.");
+      return;
+    }
+    window.open(`https://wa.me/225${tel.replace(/^0/, "")}?text=${encodeURIComponent(message)}`, "_blank");
+  }
+
+  function exporterTexte() {
+    const entete = perso.nom ? perso.nom.toUpperCase() : "CAHIER DE CRÉDIT";
+    const lignes = [entete, ""];
+    Object.keys(clients).forEach(nom => {
+      const c = clients[nom];
+      lignes.push(`${nom} : ${total(c)} FCFA`);
+      c.dettes.forEach(d => lignes.push(`   - ${d.date} : ${d.montant} FCFA`));
+      lignes.push("");
+    });
+    lignes.push(`TOTAL À RECOUVRER : ${totalGeneral()} FCFA`);
+
+    const blob = new Blob([lignes.join("\n")], { type: "text/plain;charset=utf-8" });
+    const lien = document.createElement("a");
+    lien.href = URL.createObjectURL(blob);
+    lien.download = "cahier-credit.txt";
+    lien.click();
+    URL.revokeObjectURL(lien.href);
+  }
+
+  function intentionAbonnement() {
+    const msg = document.getElementById("message-abo");
+    msg.textContent = "Merci ! Ton intérêt est noté. Aucun paiement n'a été effectué (maquette).";
+    msg.classList.remove("hidden");
+  }
+
+  function afficher() {
+    const liste = document.getElementById("liste");
+    const recherche = document.getElementById("recherche").value.trim().toLowerCase();
+    document.getElementById("total-general").textContent = totalGeneral();
+
+    const noms = Object.keys(clients).filter(n => n.toLowerCase().includes(recherche));
+
+    if (Object.keys(clients).length === 0) {
+      liste.innerHTML = '<p class="empty">Personne ne doit rien. Belle journée 😎</p>';
+      return;
+    }
+    if (noms.length === 0) {
+      liste.innerHTML = '<p class="empty">Aucun client ne correspond à la recherche.</p>';
+      return;
+    }
+
+    liste.innerHTML = noms.map(nom => {
+      const c = clients[nom];
+      const lignes = c.dettes.map((d, i) =>
+        `<div class="row">
+           <span>${d.date} : ${d.montant} FCFA</span>
+           <button class="secondary" onclick="payer('${nom}', ${i})">Payé</button>
+         </div>`
+      ).join("");
+
+      return `
+        <div class="client">
+          <strong>${nom}</strong> — <span class="debt">${total(c)} FCFA</span>
+          ${lignes}
+          <div class="row">
+            <button class="whatsapp" onclick="rappeler('${nom}')">Rappel WhatsApp</button>
+          </div>
+        </div>`;
+    }).join("");
+  }
+
+  document.getElementById("nom-boutique").value = perso.nom;
+  document.getElementById("couleur").value = perso.couleur;
+  appliquerPerso();
+  afficher();
+</script>
+
+</body>
+</html>
